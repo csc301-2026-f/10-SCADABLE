@@ -73,12 +73,3 @@ They can then sign in on `/sign-in`.
 Bypass sessions are **read-only**: mutation controls (add/delete competitor, rerun/cancel, settings, GitHub sync) stay visible so TAs can see them, but they are disabled until a real Clerk sign-in.
 
 This is not real authentication — prefer Clerk invites for normal users.
-
-## Who to invite (fill in)
-
-| Person | Email | Status |
-| --- | --- | --- |
-| Clerk owner | scadable.swot@gmail.com | invite as needed |
-| FE partner | | |
-| SCADABLE (Ali / team) | | |
-| Other teammates | | |
