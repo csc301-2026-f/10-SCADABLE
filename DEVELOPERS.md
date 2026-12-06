@@ -180,7 +180,7 @@ See the [main README](README.md#testing) for local regression and installation r
 
 ### API reference
 
-FastAPI generates Swagger UI at `/docs` and the machine-readable schema at `/openapi.json`. `backend/tests/test_openapi.py` checks the paths, descriptions and response fields. IDs are strings in responses; API bodies use camelCase.
+FastAPI generates Swagger UI at `/docs` and the machine-readable schema at `/openapi.json`. `backend/tests/test_openapi.py` checks the paths, descriptions and response fields. IDs are strings in responses; API bodies use camelCase. For the API layer's file layout, conventions, error mapping and a step-by-step guide to adding an endpoint, see the [backend README](backend/README.md#api-layer).
 
 | Method / path | Purpose |
 | --- | --- |
