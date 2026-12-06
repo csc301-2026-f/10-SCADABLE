@@ -82,6 +82,8 @@ Copy the tracked examples (`./setup.sh --prepare`), edit locally, and never comm
 
 Clerk account keys are held in private metadata and forwarded for an authenticated research request only. The bridge token also authorizes cancellation. Hosted account access uses invite-only Clerk Development authentication. `ALLOW_DEV_DASHBOARD_BYPASS` is a server-side frontend setting for temporary evaluator access. In hosted environments with Clerk configured, the sign-in page shortcut, bypass route and bypass cookie acceptance respect the setting. Keep it false or unset outside evaluation. See Section 5 for the handoff procedure and security boundary. Keep separate keys and service variables in development and production. No live provider key is required for offline tests.
 
+**Mock mode (`NEXT_PUBLIC_USE_MOCKS=true`):** this serves fixtures instead of live research. If Clerk keys are set, mock add, delete and rerun still need a real sign-in, because mock writes check the Clerk session first. Leave the Clerk keys blank for a fully open mock walkthrough.
+
 ## 3. Architecture and project layout
 
 ```mermaid
@@ -248,7 +250,7 @@ Clerk handles frontend authentication; server-side tokens protect sensitive inte
 
 #### Temporary evaluator access
 
-The temporary read-only evaluator dashboard is intended for course grading. It allows visitors to view existing findings without a Clerk account. The frontend restricts mutation routes and controls to signed-in users, including competitor creation/deletion, research reruns/cancellation, GitHub changes and research settings. This is a dashboard-level restriction, not a complete backend authorization boundary. Before enabling evaluator access, verify the intended restrictions at the API level.
+The temporary read-only evaluator dashboard is intended for course grading. It allows visitors to view existing findings without a Clerk account. The frontend restricts mutation routes and controls to signed-in users, including competitor creation/deletion, research reruns/cancellation, GitHub changes and research settings. The controls stay visible but disabled; clicking one shows a short sign-in note. The bypass cookie (`live_swot_dev_dashboard`) is readable by the client (not httpOnly) so the UI can detect a bypass session, and it is cleared after a real Clerk sign-in. If everything looks disabled, you are in a bypass session or signed out: sign in to restore full access. This is a dashboard-level restriction, not a complete backend authorization boundary. Before enabling evaluator access, verify the intended restrictions at the API level.
 
 To configure evaluator access in Vercel:
 
