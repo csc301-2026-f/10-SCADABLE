@@ -5,8 +5,9 @@ and a SCADABLE-versus-competitors SWOT. It uses the OpenAI Responses and Convers
 with Pydantic structured outputs and never crawls by itself: collection belongs to the
 [scraper](../scraper/README.md).
 
-The full pipeline guide, including browser setup and failure handling, is
-[docs/research-pipeline.md](../docs/research-pipeline.md).
+How the scraper and this package fit together, including setup of both, shared
+configuration and failure handling, is in the
+[pipeline guide](../docs/research-pipeline.md).
 
 ## How it works
 
@@ -27,6 +28,11 @@ default of 3 means 2 to 6 model calls per step, unless an error stops it early.
 Each step uses its own OpenAI conversation, so its messages are stored by OpenAI. Later
 attempts are billed for the earlier history as input. Validator calls use no conversation.
 
+When a `session_id` is passed, each step (extraction or comparison) records all of its model
+calls, including retries and validations, under one parent span. Both steps tag their spans
+with the same session ID, so Langfuse groups them in one session and adds up the cost of
+their calls.
+
 If problems remain after the last attempt, out-of-range extraction citations and SWOT code
 violations raise an error. Remaining validator feedback does not.
 
@@ -46,14 +52,8 @@ On macOS/Linux, activate with `source .venv/bin/activate`. `-e` (editable) makes
 to `llm/` take effect without reinstalling; `[dev]` adds the test tools. The package installs
 as `scadable-llm`, but imports stay `llm.*`.
 
-The scraper is installed as a regular (non-editable) copy: an editable install would
-collide with the outer `scraper/` folder on imports. Reinstall `./scraper` after changing
-its code.
-
-This folder's `pyproject.toml` is the only place `llm` is packaged. The root
-`pyproject.toml` packages nothing; it depends on `scraper` and `scadable-llm` and holds the
-pytest settings. uv reads both packages' local paths from its `[tool.uv.sources]`; pip
-needs the folders named in the install command, as above.
+`llm/pyproject.toml` packages this folder. For how it fits with the scraper package and the
+root project, see the [pipeline guide's setup section](../docs/research-pipeline.md#setup).
 
 ## Configuration
 
@@ -62,7 +62,7 @@ process environment.
 
 | Variable | Purpose |
 | --- | --- |
-| `OPENAI_API_KEY` | Required. Shared with the scraper's page-selection calls |
+| `OPENAI_API_KEY` | Required.      |
 | `OPENAI_MODEL` | Required. Analysis model; must support Responses API structured outputs |
 | `OPENAI_TIMEOUT_SECONDS` | Request timeout, default 30 |
 | `OPENAI_CALL_LIMIT` | Maximum generation attempts per step, including the first; default 3 |
@@ -73,8 +73,8 @@ Never commit `.env`. Only `.env.example`, with empty key values, belongs in git.
 
 ## Running it
 
-Analyze one or more companies, crawling first (needs Chromium; see the
-[pipeline guide](../docs/research-pipeline.md#setup)):
+Analyze one or more companies, crawling first (see the
+[pipeline guide](../docs/research-pipeline.md#setup) for browser setup):
 
 ```powershell
 python examples/research_pipeline.py https://cluely.com/ --max-pages 3
@@ -95,7 +95,7 @@ crawls, it skips crawling but runs extraction again:
 python examples/compare_companies.py --scadable-export <SCADABLE crawl_summary.json> --export <competitor crawl_summary.json>
 ```
 
-From Python, the caller creates the client and must close it:
+To analyze a company whose data has already been scraped, here is the skeleton code (summary_path is the path to the crawl summary of the crawled website):
 
 ```python
 from llm.analyzer import Analyzer
@@ -116,8 +116,8 @@ Run it with `asyncio.run(analyze("path/to/crawl_summary.json"))` from a script.
 | Function (`llm.pipeline`) | Does |
 | --- | --- |
 | `analyze_export(summary_path, analyzer=...)` | Analyze a saved bundle; returns `CompetitorResearchResult` |
-| `run_pipeline(competitors, output_directory=..., analyzer=...)` | Crawl, export and run extraction for several companies |
-| `run_competitor(...)` / `run_scadable(...)` | The same for one company |
+| `run_pipeline(competitors, output_directory=..., analyzer=...)` | Crawl, export and run extraction for several companies in one go. |
+| `run_competitor(...)` / `run_scadable(...)` | The same for one company. |
 | `run_comparison(scadable, competitors=..., ...)` | Crawl and analyze everyone, then `compare()`; returns `SWOTAnalysisByURL` |
 
 ## Output
@@ -128,14 +128,17 @@ Run it with `asyncio.run(analyze("path/to/crawl_summary.json"))` from a script.
   prompt asks for the categories `feature`, `target_customers`, `pricing`, `integrations`
   and `differentiator`.
 - `SWOTAnalysisByURL`: `SWOT_entries` (strength, weakness, opportunity or threat, each with
-  supporting page URLs), `scores` (0-10, for SCADABLE and competitor features), `features`
-  (feature pairs), `competitor_swots`, `competitor_notes` and `conflicting_data`.
+  supporting page URLs), `scores` (0-10, for SCADABLE and competitor features), `features`(contains the feature and its company, as well as SCADABLE's equivalent feature), `competitor_swots`(SWOT from the competitor's perspective), `competitor_notes`(why the competitor matters), and `conflicting_data`(scraped data that seemed to be inconsistent).
+
+## Use By Backend
+`pipeline.py` is intended to be used for standalone testing and scripting, not by the backend. The backend runs its own crawl (not discussed here), and the main LLM functions needed are in `analyzer.py`, specifically, `extract_information()` and `compare()`. `extract_information()` is called once per company, and returns `ExtractedInformationByURL` (see [ExtractedInformationByURL](./README.md#Output)) for that company. To compare SCADABLE against competitor(s), `compare()` is called only once and it returns `SWOTAnalysisByURL` (see [SWOTAnalysisByURL](./README.md#Output)). Both calls are made through an `OpenAIAdapter` object, passing a `trace_prefix` and `session_id`(optional, see [Session Tracking](./README.md#Cost-tracking)).  The backend also uses
+`load_analysis_input`, `deduplicate_analysis_pages`, `to_swot_entries` and the schemas.
 
 ## Citations
 
 The model cites pages by number instead of URL. Extraction numbers the scraped pages from 0.
 Comparison numbers each company's claim and job posting pages separately, and a SWOT entry
-can cite either. Code checks the cited numbers before converting them to URLs. The validator
+can cite either. Code checks the cited numbers before converting them to URLs for the output. The validator
 reviews whether the sources support the output, but it can miss problems. Schema classes
 come in pairs: `...ByIndex` uses page or company numbers for prompts and model output, and
 `...ByURL` is what callers get.
@@ -147,22 +150,23 @@ dicts, and numeric limits checked with validators rather than `Field(ge=..., le=
 
 `OpenAIClient` records each model response as a Langfuse generation with its model and token
 usage (input, cached input, output and reasoning tokens). Langfuse computes the cost from its
-model prices, in USD. Generation names include the step and attempt number, and validator
-calls have their own. Each step has a parent span.
+model prices, in USD. 
 
-The backend must pass a `session_id` to `Analyzer` for Langfuse session tracking, using the
+Each call is named `{trace_prefix}:{step}-{attempt}`, for example `run-42:vanta-inc:extraction-1`
+or `run-42:comparison-validation-2`. The caller supplies `trace_prefix` when it creates the
+`Analyzer`. Without one, extraction names use `{company}-{step}-{attempt}-{crawl time}`. Comparison names
+have no company: they start with `comparison-{attempt}-` for the first attempt or
+`SWOT-{attempt}-` for retries and validations, followed by SCADABLE's crawl time.
+
+The backend can pass a `session_id` to `Analyzer` for Langfuse session tracking (this is optional but helps to group multiple API calls into one), using the
 same ID for extraction and comparison in a run. Without one, the analyzer sets no session ID.
-This also applies to standalone scripts. The code does not enforce this requirement.
-
-Backend run cost totals are not updated yet: the lookup still searches for generations by
-their old exact names. Until it finds a run's calls by session ID, totals are incomplete.
+This also applies to standalone scripts. The code does not require `session_id`, though.
 
 Only validator requests set an explicit prompt cache breakpoint.
 
 `close()` flushes pending data, so always close the client. Without Langfuse keys, tracing
-is off and nothing is sent. The scraper's own page-selection calls do not go through this
-client. Optional `scraper[langfuse]` instrumentation records them separately; see the
-[Decisions tracking guide](../scraper/docs/decision-cost-tracking.md) for setup and correlation.
+is off and nothing is sent. For cost tracking of the scraper's own calls, see the
+[pipeline guide](../docs/research-pipeline.md#cost-tracking).
 
 ## Tests
 
@@ -179,7 +183,7 @@ integration tests run the real `OpenAIClient` against a mocked network transport
 
 | File | Contents |
 | --- | --- |
-| `analyzer.py` | `Analyzer`: extraction, comparison and revision loops |
+| `analyzer.py` | `Analyzer`: extraction and comparison (with validation and retries).  |
 | `validators.py` | Citation and score checks, and the LLM validator call |
 | `client.py` | `OpenAIClient`: structured-output requests, conversations, prompt caching, Langfuse tracking |
 | `config.py` | `Settings` read from `.env` |
@@ -191,11 +195,11 @@ integration tests run the real `OpenAIClient` against a mocked network transport
 | `pyproject.toml` | Package definition (`scadable-llm`) and dependencies |
 
 ## Known gaps
-
+- Without a `trace_prefix`, comparison names are inconsistent: the first attempt is named
+  `comparison-{attempt}-...`, but retries and validations use `SWOT-...`. The comparison
+  parent span is always `comparison-session`, even when a prefix is given. The naming inconsistency must be fixed within the next update.
 - Full page Markdown is sent without truncation; very large sites can exceed the model's
   context limit.
 - Every extraction validation call resends the scraped pages, which adds to its cost.
-- The backend does not yet pass a `session_id` to `Analyzer`.
-- Backend run cost totals still look up generations by their old names.
 - `to_swot_entries()` keeps only strength and weakness claims, which the extraction prompt
   does not ask for.

@@ -177,6 +177,8 @@ shared crawl and returns its company result alongside the competitors. Existing 
 results can be compared directly with `Analyzer.compare(ComparisonInput(...))` without
 another crawl. `Analyzer.compare(ComparisonInput(...))` returns that same `SWOTAnalysisByURL`.
 
+The Analyzer optionally also takes a `session_id` for cost tracking (see [llm/README.md](../llm/README.md#cost-tracking)).
+
 The caller chooses credentials and owns the analysis client's lifetime:
 
 ```python
@@ -261,25 +263,9 @@ and each `compare()` call makes 2 to 6, unless an error stops a step early.
 
 ## Cost tracking
 
-With Langfuse keys set, `OpenAIClient` records each model response, including validator calls
-and retries, as a generation with its token usage, and Langfuse computes the cost in USD.
-Each step has a parent span, and generation names include the step and attempt number.
-
-**Session IDs:** the backend must pass a `session_id` to `Analyzer`, using the same ID for
-extraction and comparison in a research run, so that Langfuse groups their calls in one
-session. Without one, no session ID is set; this includes the example scripts. The code does
-not enforce this, and the backend does not pass one yet.
-
-**Run cost totals:** the backend's lookup still searches for generations by their old exact
-names, which no longer match. Until it is updated to find a run's calls by session ID,
-analysis costs are missed: run totals stay incomplete and the dashboard cost stays empty for
-real runs. The updated lookup should also confirm that all expected calls have arrived before
-marking a total complete.
-
-The scraper's Decisions calls do not go through this client. With `scraper[langfuse]`
-installed, the scraper records them separately using the same Langfuse environment settings;
-see the [Decisions tracking guide](../scraper/docs/decision-cost-tracking.md) for correlation
-references and backend cost-retrieval responsibilities.
+Analysis costs are tracked by the LLM layer; see [llm/README.md](../llm/README.md#cost-tracking).
+The scraper's Decisions calls do not go through that client. With `scraper[langfuse]` installed, the
+scraper records them separately; see the [Decisions tracking guide](../scraper/docs/decision-cost-tracking.md).
 
 ## Failure handling and current limits
 
