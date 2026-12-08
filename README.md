@@ -1,12 +1,18 @@
 # Live SWOT
 
-**Team 10 (Niche) | CSC301 | Deliverable 4**
+**Team 10 (Niche) | CSC301 | Deliverable 5**
 
 Live SWOT helps SCADABLE track competitors and understand how its product compares with theirs. SCADABLE develops software that helps companies meet security and regulatory requirements. Its team previously had to collect competitor information manually. Live SWOT brings this research together in one dashboard.
 
 SWOT stands for **strengths, weaknesses, opportunities and threats**. The overall SWOT shows SCADABLE's relative strengths and weaknesses, potential areas for growth and external competitive threats. Findings link to their supporting sources where available.
 
 [Live application](https://10-scadable-jm2j.vercel.app/) · [Quick local setup](#quick-local-setup) · [User workflows](#main-workflows) · [Deployment](#deployment-and-cicd) · [Testing](#testing) · [Developer guide](DEVELOPERS.md)
+
+## Project Demonstration
+
+[Watch the Live SWOT application demo](https://www.youtube.com/watch?v=bm3on8bxoKM)
+
+Permission: Teaching team only
 
 ## Access the application
 
