@@ -265,8 +265,7 @@ and each `compare()` call makes 2 to 6, unless an error stops a step early.
 
 Analysis costs are tracked by the LLM layer; see [llm/README.md](../llm/README.md#cost-tracking).
 The scraper's Decisions calls do not go through that client. With `scraper[langfuse]` installed, the
-scraper records them separately; see the
-[Decisions tracking guide](../scraper/docs/decision-cost-tracking.md).
+scraper records them separately; see the [Decisions tracking guide](../scraper/docs/decision-cost-tracking.md).
 
 ## Failure handling and current limits
 

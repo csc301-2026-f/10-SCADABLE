@@ -28,8 +28,10 @@ default of 3 means 2 to 6 model calls per step, unless an error stops it early.
 Each step uses its own OpenAI conversation, so its messages are stored by OpenAI. Later
 attempts are billed for the earlier history as input. Validator calls use no conversation.
 
-If `session_id` is provided, each API call within an Analyzer's step (extraction or comparison) bills every API call under one session on Langfuse.
-So for exampl, `extract_information` creates one session, and bills the conversation as well as the validation calls. 
+When a `session_id` is passed, each step (extraction or comparison) records all of its model
+calls, including retries and validations, under one parent span. Both steps tag their spans
+with the same session ID, so Langfuse groups them in one session and adds up the cost of
+their calls.
 
 If problems remain after the last attempt, out-of-range extraction citations and SWOT code
 violations raise an error. Remaining validator feedback does not.
@@ -129,7 +131,7 @@ Run it with `asyncio.run(analyze("path/to/crawl_summary.json"))` from a script.
   supporting page URLs), `scores` (0-10, for SCADABLE and competitor features), `features`(contains the feature and its company, as well as SCADABLE's equivalent feature), `competitor_swots`(SWOT from the competitor's perspective), `competitor_notes`(why the competitor matters), and `conflicting_data`(scraped data that seemed to be inconsistent).
 
 ## Use By Backend
-`pipeline.py` is intended to be used for standalone testing and scripting, not by the backend. The backend runs its own crawl (not discussed here), and the main LLM functions needed are in `analyzer.py`, specifically, `extract_information()` and `compare()`. `extract_information()` is called once per company, and returns `ExtractedInformationByURL` (see [ExtractedInformationByURL](./README.md#Output)) for that company. To compare SCADABLE against competitor(s), `compare()` is called only once and it returns `SWOTAnalysisByURL` (see [SWOTAnalysisByURL](./README.md#Output)). Both calls need an `OpenAIAdapter` object, passing a `trace_prefix` and `session_id`(optional, see [Session Tracking](./README.md#Cost-tracking)).  It also uses
+`pipeline.py` is intended to be used for standalone testing and scripting, not by the backend. The backend runs its own crawl (not discussed here), and the main LLM functions needed are in `analyzer.py`, specifically, `extract_information()` and `compare()`. `extract_information()` is called once per company, and returns `ExtractedInformationByURL` (see [ExtractedInformationByURL](./README.md#Output)) for that company. To compare SCADABLE against competitor(s), `compare()` is called only once and it returns `SWOTAnalysisByURL` (see [SWOTAnalysisByURL](./README.md#Output)). Both calls are made through an `OpenAIAdapter` object, passing a `trace_prefix` and `session_id`(optional, see [Session Tracking](./README.md#Cost-tracking)).  The backend also uses
 `load_analysis_input`, `deduplicate_analysis_pages`, `to_swot_entries` and the schemas.
 
 ## Citations
@@ -152,12 +154,13 @@ model prices, in USD.
 
 Each call is named `{trace_prefix}:{step}-{attempt}`, for example `run-42:vanta-inc:extraction-1`
 or `run-42:comparison-validation-2`. The caller supplies `trace_prefix` when it creates the
-`Analyzer`. Without one, names use the company name and crawl time instead. Each step has a
-parent span.
+`Analyzer`. Without one, extraction names use `{company}-{step}-{attempt}-{crawl time}`. Comparison names
+have no company: they start with `comparison-{attempt}-` for the first attempt or
+`SWOT-{attempt}-` for retries and validations, followed by SCADABLE's crawl time.
 
 The backend can pass a `session_id` to `Analyzer` for Langfuse session tracking (this is optional but helps to group multiple API calls into one), using the
 same ID for extraction and comparison in a run. Without one, the analyzer sets no session ID.
-This also applies to standalone scripts. The code does not enforce this requirement.
+This also applies to standalone scripts. The code does not require `session_id`, though.
 
 Only validator requests set an explicit prompt cache breakpoint.
 
@@ -192,7 +195,9 @@ integration tests run the real `OpenAIClient` against a mocked network transport
 | `pyproject.toml` | Package definition (`scadable-llm`) and dependencies |
 
 ## Known gaps
-
+- Without a `trace_prefix`, comparison names are inconsistent: the first attempt is named
+  `comparison-{attempt}-...`, but retries and validations use `SWOT-...`. The comparison
+  parent span is always `comparison-session`, even when a prefix is given. The naming inconsistency must be fixed within the next update.
 - Full page Markdown is sent without truncation; very large sites can exceed the model's
   context limit.
 - Every extraction validation call resends the scraped pages, which adds to its cost.
